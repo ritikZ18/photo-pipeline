@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<title>Clariva AI — Event-Driven AWS Architecture</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* Type: deliberate system stack — a clean UI sans for prose, a monospace for the
+     infra-as-code vernacular (node labels, event names, eyebrows). No webfont CDN
+     (blocked by CSP); the mono voice IS the subject's world, so it's a choice not a fallback. */
+  :root{
+    --ink:#0c121e;         /* deep ink-navy ground */
+    --panel:#141c2b;
+    --panel-2:#1a2334;
+    --line:#28344b;
+    --line-soft:#1f293b;
+    --text:#e8edf6;
+    --muted:#8a98b2;
+    --muted-2:#63708a;
+    --brand:#ff6d13;       /* Clariva signal orange — SERVICES */
+    --event:#4aa3ff;       /* electric blue — EVENT BACKBONE */
+    --data:#2dd4bf;        /* teal — DATA STORES */
+    --ext:#9aa7bd;         /* grey — OUTSIDE AWS */
+    --edge:#c084fc;        /* violet — LAMBDA EDGE */
+    --good:#43b95f;
+    --warn:#d9a52a;
+    --crit:#f2685a;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+    --r:10px;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;background:
+      radial-gradient(1200px 600px at 80% -10%, rgba(255,109,19,.06), transparent 60%),
+      radial-gradient(1000px 700px at 0% 0%, rgba(74,163,255,.06), transparent 55%),
+      var(--ink);
+    color:var(--text);font-family:var(--sans);line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:40px 22px 80px}
+  a{color:var(--brand)}
+
+  /* ---- rhythm ---- */
+  section{margin-top:46px}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted-2)}
+  h1{font-size:clamp(26px,4.4vw,42px);line-height:1.08;margin:.35em 0 .2em;letter-spacing:-.02em;text-wrap:balance;font-weight:700}
+  h2{font-size:clamp(19px,2.6vw,24px);margin:.2em 0 .1em;letter-spacing:-.01em;font-weight:650;text-wrap:balance}
+  .lede{color:var(--muted);max-width:66ch;font-size:15.5px}
+  .sec-head{border-top:1px solid var(--line-soft);padding-top:20px;margin-bottom:18px}
+
+  /* ---- legend ---- */
+  .legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:22px;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+  .key{display:inline-flex;align-items:center;gap:7px}
+  .dot{width:9px;height:9px;border-radius:3px;flex:0 0 auto}
+
+  /* ---- node chips ---- */
+  .node{
+    position:relative;border:1px solid var(--line);background:var(--panel-2);
+    border-radius:8px;padding:9px 12px 9px 13px;min-width:0;
+    display:flex;flex-direction:column;gap:2px;transition:transform .15s ease,border-color .15s ease;
+  }
+  .node::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:3px;background:var(--c,var(--line))}
+  .node:hover{transform:translateY(-2px);border-color:var(--c,var(--line))}
+  .node .n{font-weight:600;font-size:13.5px;letter-spacing:-.01em}
+  .node .m{font-family:var(--mono);font-size:11px;color:var(--muted);line-height:1.35}
+  .svc{--c:var(--brand)} .ev{--c:var(--event)} .dat{--c:var(--data)} .ex{--c:var(--ext)} .lm{--c:var(--edge)} .plat{--c:var(--muted-2)}
+
+  /* ---- architecture map ---- */
+  .map{border:1px solid var(--line);border-radius:var(--r);background:linear-gradient(180deg,rgba(255,255,255,.015),transparent);overflow-x:auto}
+  .region{border:1px dashed var(--line);border-radius:12px;margin:16px;padding:14px 14px 16px;position:relative}
+  .region>.tag{position:absolute;top:-9px;left:14px;background:var(--ink);padding:0 9px;font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  .aws{border-color:rgba(255,109,19,.32)}
+  .aws>.tag{color:var(--brand)}
+  .band{margin-top:14px}
+  .band:first-of-type{margin-top:6px}
+  .band-label{font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted-2);margin:0 0 7px 2px}
+  .row{display:grid;gap:10px}
+  .ext-row{grid-template-columns:repeat(4,1fr)}
+  .r5{grid-template-columns:repeat(5,1fr)}
+  .r6{grid-template-columns:repeat(6,1fr)}
+  .r2{grid-template-columns:repeat(2,minmax(200px,1fr));max-width:640px}
+  .flow-down{text-align:center;color:var(--muted-2);font-family:var(--mono);font-size:16px;margin:6px 0 -2px}
+  @media(max-width:720px){.ext-row,.r5,.r6{grid-template-columns:repeat(2,1fr)}.map{min-width:0}}
+
+  /* ---- signal paths ---- */
+  .paths{display:grid;gap:10px;margin-top:16px}
+  .path{border:1px solid var(--line-soft);background:var(--panel);border-radius:9px;padding:11px 13px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+  .path .plabel{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted-2);margin-right:8px;min-width:78px}
+  .hop{font-size:12.5px;background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:3px 8px;white-space:nowrap}
+  .arr{color:var(--muted-2);font-family:var(--mono)}
+  .hop.b{border-color:rgba(74,163,255,.5)} .hop.o{border-color:rgba(255,109,19,.45)} .hop.t{border-color:rgba(45,212,191,.45)}
+
+  /* ---- event catalog table ---- */
+  .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r)}
+  table{border-collapse:collapse;width:100%;min-width:720px;font-size:13px}
+  th,td{text-align:left;padding:10px 13px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  th{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted-2);background:var(--panel);position:sticky;top:0}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:rgba(255,255,255,.02)}
+  code,.ev-name{font-family:var(--mono);font-size:12px}
+  .ev-name{color:var(--text);font-weight:600}
+  .chip{display:inline-block;font-family:var(--mono);font-size:10.5px;padding:2px 7px;border-radius:5px;border:1px solid var(--c,var(--line));color:var(--c,var(--muted));white-space:nowrap}
+  .t-eb{--c:var(--event)} .t-sqs{--c:var(--brand)} .t-sch{--c:var(--warn)} .t-gh{--c:var(--muted)}
+  .repl{color:var(--muted)}
+  .repl.silent{color:var(--crit)}
+
+  /* ---- flows ---- */
+  .flows{display:grid;gap:14px}
+  .flow{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);padding:14px 15px}
+  .flow h3{margin:0 0 4px;font-size:15px;font-weight:640}
+  .flow .sub{color:var(--muted);font-size:12.5px;margin:0 0 12px}
+  .pipe{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px}
+  .step{border:1px solid var(--line);background:var(--panel-2);border-radius:7px;padding:7px 10px;font-size:12.5px;display:flex;flex-direction:column;gap:1px;min-width:0}
+  .step .s-top{font-weight:600}
+  .step .s-sub{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+  .step.svc{border-left:3px solid var(--brand)} .step.ev{border-left:3px solid var(--event)}
+  .step.dat{border-left:3px solid var(--data)} .step.ex{border-left:3px solid var(--ext)}
+  .step.warnode{border-left:3px solid var(--warn)} .step.critnode{border-left:3px solid var(--crit)}
+  .sep{display:flex;align-items:center;color:var(--muted-2);font-family:var(--mono);font-size:15px}
+  .note{margin-top:10px;font-size:12px;color:var(--muted);border-left:2px solid var(--warn);padding-left:10px}
+
+  /* ---- build order stack ---- */
+  .stack{display:flex;flex-direction:column-reverse;gap:6px;border-left:2px solid var(--line);padding-left:0;position:relative}
+  .axis{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted-2);display:flex;justify-content:space-between;margin-bottom:8px}
+  .layer{display:grid;grid-template-columns:52px 1fr;gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+  .layer .lx{background:var(--panel-2);font-family:var(--mono);font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;color:var(--brand);border-right:1px solid var(--line)}
+  .layer .lbody{padding:9px 13px;display:flex;flex-direction:column;gap:5px}
+  .layer .lname{font-weight:640;font-size:13.5px}
+  .layer .ldesc{font-size:12.5px;color:var(--muted)}
+  .res{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
+  .res code{font-size:10.5px;background:var(--panel-2);border:1px solid var(--line-soft);border-radius:4px;padding:1px 6px;color:var(--muted)}
+  .layer.cicd .lx{color:var(--muted)}
+
+  /* ---- compare ---- */
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+  .compare .col-h{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;padding:9px 13px;background:var(--panel)}
+  .compare .today{color:var(--crit)} .compare .target{color:var(--good)}
+  .compare .cell{padding:10px 13px;border-top:1px solid var(--line-soft);font-size:12.8px}
+  .compare .today.cell{color:var(--muted);border-right:1px solid var(--line-soft)}
+  @media(max-width:640px){.compare{grid-template-columns:1fr}.compare .today.cell{border-right:0}}
+
+  .foot{margin-top:52px;border-top:1px solid var(--line-soft);padding-top:16px;color:var(--muted-2);font-size:12px;font-family:var(--mono)}
+
+  @media(prefers-reduced-motion:no-preference){
+    .reveal{opacity:0;transform:translateY(10px);animation:rise .6s cubic-bezier(.2,.7,.2,1) forwards}
+    @keyframes rise{to{opacity:1;transform:none}}
+  }
+  :focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:4px}
+</style>
+
+<div class="wrap">
+
+  <header class="reveal">
+    <p class="eyebrow">Clariva AI · Platform Infrastructure</p>
+    <h1>Event-Driven AWS Architecture</h1>
+    <p class="lede">A greenfield build — nothing in AWS yet but the shared database. Only the load balancer faces the internet; everything reactive hangs off an event backbone of EventBridge, SQS, Scheduler and SNS. <span style="color:var(--muted-2)">us-east-1 · account 085995317666</span></p>
+    <div class="legend" aria-label="Legend">
+      <span class="key"><span class="dot" style="background:var(--brand)"></span>Service (ECS)</span>
+      <span class="key"><span class="dot" style="background:var(--event)"></span>Event backbone</span>
+      <span class="key"><span class="dot" style="background:var(--edge)"></span>Lambda edge</span>
+      <span class="key"><span class="dot" style="background:var(--data)"></span>Data / storage</span>
+      <span class="key"><span class="dot" style="background:var(--ext)"></span>Outside AWS</span>
+      <span class="key"><span class="dot" style="background:var(--good)"></span>ok</span>
+      <span class="key"><span class="dot" style="background:var(--warn)"></span>schedule</span>
+      <span class="key"><span class="dot" style="background:var(--crit)"></span>failure → alert</span>
+    </div>
+  </header>
+
+  <!-- ============ THE MAP ============ -->
+  <section class="reveal">
+    <div class="sec-head"><p class="eyebrow">01 — The whole picture</p><h2>One VPC, one public door</h2></div>
+    <div class="map">
+      <div class="region">
+        <span class="tag">Outside AWS</span>
+        <div class="row ext-row">
+          <div class="node ex"><span class="n">Browser / API clients</span><span class="m">public HTTPS</span></div>
+          <div class="node ex"><span class="n">Slybroadcast</span><span class="m">RVM delivery webhook</span></div>
+          <div class="node ex"><span class="n">Telnyx</span><span class="m">inbound SMS webhook</span></div>
+          <div class="node ex"><span class="n">GitHub Actions</span><span class="m">OIDC → push image</span></div>
+        </div>
+      </div>
+
+      <div class="flow-down">↓&nbsp; only via ALB &amp; verified webhook edge &nbsp;↓</div>
+
+      <div class="region aws">
+        <span class="tag">AWS · us-east-1 · VPC</span>
+
+        <div class="band">
+          <p class="band-label">Public edge</p>
+          <div class="row r2">
+            <div class="node svc"><span class="n">Application Load Balancer</span><span class="m">the only public entry</span></div>
+            <div class="node plat"><span class="n">NAT Gateway</span><span class="m">outbound-only for private subnets</span></div>
+          </div>
+        </div>
+
+        <div class="band">
+          <p class="band-label">Compute · private subnets (2 AZ) · Fargate</p>
+          <div class="row r5">
+            <div class="node svc"><span class="n">frontend</span><span class="m">Next.js :3000</span></div>
+            <div class="node svc"><span class="n">backend</span><span class="m">NestJS :3000</span></div>
+            <div class="node svc"><span class="n">ml</span><span class="m">FastAPI :8000<br>clariva-ml.clariva.local</span></div>
+            <div class="node svc"><span class="n">campaign-worker</span><span class="m">SQS consumer</span></div>
+            <div class="node dat"><span class="n">RDS + Proxy</span><span class="m">PostgreSQL</span></div>
+          </div>
+        </div>
+
+        <div class="band">
+          <p class="band-label">Event backbone</p>
+          <div class="row r6">
+            <div class="node ev"><span class="n">EventBridge</span><span class="m">bus: clariva-events</span></div>
+            <div class="node ev"><span class="n">Scheduler</span><span class="m">one-time + weekly</span></div>
+            <div class="node ev"><span class="n">SQS campaign-exec</span><span class="m">due campaigns</span></div>
+            <div class="node ev"><span class="n">SQS contact-delivery</span><span class="m">per-contact</span></div>
+            <div class="node ev" style="--c:var(--crit)"><span class="n">DLQ</span><span class="m">dead-letter</span></div>
+            <div class="node ev"><span class="n">SNS clariva-alerts</span><span class="m">email + Slack</span></div>
+          </div>
+        </div>
+
+        <div class="band">
+          <p class="band-label">Event edge · Lambda</p>
+          <div class="row r2">
+            <div class="node lm"><span class="n">webhook-normalizer</span><span class="m">verify sig → emit event</span></div>
+            <div class="node lm"><span class="n">health-canary</span><span class="m">polls ML /health</span></div>
+          </div>
+        </div>
+
+        <div class="band">
+          <p class="band-label">Platform &amp; shared</p>
+          <div class="row r5">
+            <div class="node plat"><span class="n">ECR</span><span class="m">4 image repos</span></div>
+            <div class="node plat"><span class="n">Secrets + SSM</span><span class="m">vault + params</span></div>
+            <div class="node dat"><span class="n">S3</span><span class="m">voicemail audio</span></div>
+            <div class="node plat"><span class="n">Bedrock</span><span class="m">Claude Haiku insights</span></div>
+            <div class="node plat"><span class="n">CloudWatch</span><span class="m">logs · metrics · alarms</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="paths">
+      <div class="path"><span class="plabel">Request</span>
+        <span class="hop ex">Browser</span><span class="arr">→</span><span class="hop o">ALB</span><span class="arr">→</span><span class="hop o">frontend</span><span class="arr">→</span><span class="hop o">backend</span><span class="arr">→</span><span class="hop o">ml</span><span class="arr">/</span><span class="hop t">RDS</span>
+      </div>
+      <div class="path"><span class="plabel">Campaign</span>
+        <span class="hop o">backend</span><span class="arr">→</span><span class="hop b">Scheduler</span><span class="arr">→</span><span class="hop b">SQS</span><span class="arr">→</span><span class="hop o">worker</span><span class="arr">→</span><span class="hop ex">Slybroadcast</span><span class="arr">→</span><span class="hop b">webhook edge</span><span class="arr">→</span><span class="hop o">backend</span>
+      </div>
+      <div class="path"><span class="plabel">Refresh</span>
+        <span class="hop b">Scheduler</span><span class="arr">→</span><span class="hop b">EventBridge</span><span class="arr">→</span><span class="hop o">ML tasks</span><span class="arr">→</span><span class="hop t">intel_*</span><span class="arr">→</span><span class="hop b">Completed/Failed</span><span class="arr">→</span><span class="hop b">SNS</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ EVENT CATALOG ============ -->
+  <section class="reveal">
+    <div class="sec-head"><p class="eyebrow">02 — The contract</p><h2>Event catalog</h2></div>
+    <p class="lede">Every event has one producer, a transport, and defined consumers. The right column is what it replaces in today's polling-based system.</p>
+    <div class="tablewrap" style="margin-top:16px">
+      <table>
+        <thead><tr><th>Event</th><th>Producer</th><th>Transport</th><th>Consumers</th><th>Replaces today</th></tr></thead>
+        <tbody>
+          <tr><td><span class="ev-name">CampaignScheduled</span></td><td>Backend · on submit</td><td><span class="chip t-sch">Scheduler · one-time</span></td><td>arms the timer</td><td class="repl">rows sitting SCHEDULED</td></tr>
+          <tr><td><span class="ev-name">CampaignDue</span></td><td>Scheduler · at launchTime</td><td><span class="chip t-eb">EventBridge</span> <span class="chip t-sqs">SQS exec</span></td><td>campaign-worker</td><td class="repl">the every-60s polling cron</td></tr>
+          <tr><td><span class="ev-name">ContactBatchReady</span></td><td>worker · fan-out</td><td><span class="chip t-sqs">SQS delivery</span></td><td>worker (delivery)</td><td class="repl">in-process loop</td></tr>
+          <tr><td><span class="ev-name">RVMDispatched</span></td><td>worker · after accept</td><td><span class="chip t-eb">EventBridge</span></td><td>analytics · DB</td><td class="repl">inline UPDATE</td></tr>
+          <tr><td><span class="ev-name">RVMDelivered / Failed</span></td><td>Slybroadcast → Lambda</td><td><span class="chip t-eb">EventBridge</span></td><td>DB update · alarms</td><td class="repl">unauth webhook → direct UPDATE</td></tr>
+          <tr><td><span class="ev-name">SMSReceived</span></td><td>Telnyx → Lambda</td><td><span class="chip t-eb">EventBridge</span></td><td>consent/reply handler</td><td class="repl">unauth webhook</td></tr>
+          <tr><td><span class="ev-name">DataRefreshDue</span> <span class="repl">(FEC|BLS|news)</span></td><td>Scheduler · weekly</td><td><span class="chip t-eb">EventBridge</span></td><td>ML refresh task</td><td class="repl">manual / hand-set cron</td></tr>
+          <tr><td><span class="ev-name">DataRefreshCompleted / Failed</span></td><td>ML refresh task</td><td><span class="chip t-eb">EventBridge</span></td><td>CloudWatch · SNS</td><td class="repl silent">nothing — silent failures</td></tr>
+          <tr><td><span class="ev-name">DeployRequested</span></td><td>git push release-prod</td><td><span class="chip t-gh">GitHub Actions</span></td><td>build → ECS</td><td class="repl">already event-driven</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ FLOWS ============ -->
+  <section class="reveal">
+    <div class="sec-head"><p class="eyebrow">03 — Key flows</p><h2>How the events move</h2></div>
+    <div class="flows">
+
+      <div class="flow">
+        <h3>Campaign → voicemail</h3>
+        <p class="sub">The event-driven rewrite of the every-60s polling cron. A one-time schedule fires itself; each contact is its own retryable message.</p>
+        <div class="pipe">
+          <div class="step ex"><span class="s-top">Manager</span><span class="s-sub">POST /campaigns</span></div>
+          <span class="sep">→</span>
+          <div class="step svc"><span class="s-top">Backend</span><span class="s-sub">INSERT + arm schedule</span></div>
+          <span class="sep">→</span>
+          <div class="step warnode"><span class="s-top">Scheduler</span><span class="s-sub">fires @ launchTime</span></div>
+          <span class="sep">→</span>
+          <div class="step ev"><span class="s-top">SQS exec</span><span class="s-sub">CampaignDue</span></div>
+          <span class="sep">→</span>
+          <div class="step svc"><span class="s-top">Worker</span><span class="s-sub">fan-out · credit-capped</span></div>
+          <span class="sep">→</span>
+          <div class="step ev"><span class="s-top">SQS delivery</span><span class="s-sub">1 msg / contact</span></div>
+          <span class="sep">→</span>
+          <div class="step dat"><span class="s-top">Cartesia + S3</span><span class="s-sub">audio + URL</span></div>
+          <span class="sep">→</span>
+          <div class="step ex"><span class="s-top">Slybroadcast</span><span class="s-sub">RVM dispatch</span></div>
+        </div>
+        <p class="note">Any failure in either queue → DLQ → SNS alert. No more silent drops on a mid-run crash.</p>
+      </div>
+
+      <div class="flow">
+        <h3>Inbound webhooks — verified at the edge</h3>
+        <p class="sub">Fixes a real audit finding: today Slybroadcast &amp; Telnyx webhooks are unauthenticated and write the DB directly.</p>
+        <div class="pipe">
+          <div class="step ex"><span class="s-top">Slybroadcast / Telnyx</span><span class="s-sub">provider POST</span></div>
+          <span class="sep">→</span>
+          <div class="step svc"><span class="s-top">ALB</span><span class="s-sub">route</span></div>
+          <span class="sep">→</span>
+          <div class="step" style="border-left:3px solid var(--edge)"><span class="s-top">Lambda normalizer</span><span class="s-sub">verify signature</span></div>
+          <span class="sep">→</span>
+          <div class="step ev"><span class="s-top">EventBridge</span><span class="s-sub">RVMDelivered / SMSReceived</span></div>
+          <span class="sep">→</span>
+          <div class="step svc"><span class="s-top">Backend handler</span><span class="s-sub">update</span></div>
+          <span class="sep">→</span>
+          <div class="step dat"><span class="s-top">RDS</span><span class="s-sub">final status</span></div>
+        </div>
+        <p class="note">Bad signature → 401 + CloudWatch metric, before any event is emitted.</p>
+      </div>
+
+      <div class="flow">
+        <h3>Weekly ML data refresh — scheduled, retried, alerted</h3>
+        <p class="sub">The three refresh jobs get real Completed/Failed events, so a silent failure becomes a Slack page.</p>
+        <div class="pipe">
+          <div class="step warnode"><span class="s-top">Scheduler</span><span class="s-sub">weekly cron</span></div>
+          <span class="sep">→</span>
+          <div class="step ev"><span class="s-top">EventBridge</span><span class="s-sub">DataRefreshDue</span></div>
+          <span class="sep">→</span>
+          <div class="step svc"><span class="s-top">ECS tasks</span><span class="s-sub">FEC · BLS · news</span></div>
+          <span class="sep">→</span>
+          <div class="step dat"><span class="s-top">intel_* tables</span><span class="s-sub">write</span></div>
+          <span class="sep">→</span>
+          <div class="step critnode"><span class="s-top">Completed / Failed</span><span class="s-sub">→ CloudWatch</span></div>
+          <span class="sep">→</span>
+          <div class="step ev"><span class="s-top">SNS</span><span class="s-sub">email + #clariva-alerts</span></div>
+        </div>
+      </div>
+
+      <div class="flow">
+        <h3>Deploy — git push is the event</h3>
+        <p class="sub">Already event-driven and live on release-prod. New services just join the same paved road.</p>
+        <div class="pipe">
+          <div class="step ex"><span class="s-top">git push</span><span class="s-sub">release-prod</span></div>
+          <span class="sep">→</span>
+          <div class="step ex"><span class="s-top">GitHub Actions</span><span class="s-sub">lint / test</span></div>
+          <span class="sep">→</span>
+          <div class="step svc"><span class="s-top">buildx + Trivy</span><span class="s-sub">scan CVEs</span></div>
+          <span class="sep">→</span>
+          <div class="step dat"><span class="s-top">ECR</span><span class="s-sub">:sha + :latest</span></div>
+          <span class="sep">→</span>
+          <div class="step svc"><span class="s-top">ECS rollout</span><span class="s-sub">force-new-deployment</span></div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============ BUILD ORDER ============ -->
+  <section class="reveal">
+    <div class="sec-head"><p class="eyebrow">04 — From zero</p><h2>Build order</h2></div>
+    <p class="lede">Bottom-up: nothing above a layer works until the layer under it exists. Each layer maps straight to a Terraform file.</p>
+    <div class="axis" style="margin-top:18px"><span>↑ surface (what users hit)</span><span>foundation (build first) ↓</span></div>
+    <div class="stack">
+      <div class="layer"><div class="lx">L0</div><div class="lbody"><span class="lname">Remote state</span><span class="ldesc">S3 bucket + DynamoDB lock — before anything else. Never local/committed state.</span><div class="res"><code>aws_s3_bucket</code><code>aws_dynamodb_table</code><code>backend "s3"</code></div></div></div>
+      <div class="layer"><div class="lx">L1</div><div class="lbody"><span class="lname">Network</span><span class="ldesc">VPC · 2 public + 2 private subnets · IGW · 1 NAT · route tables · base SGs.</span><div class="res"><code>aws_vpc</code><code>aws_subnet</code><code>aws_nat_gateway</code><code>aws_security_group</code></div></div></div>
+      <div class="layer"><div class="lx">L2</div><div class="lbody"><span class="lname">Registry</span><span class="ldesc">ECR repos: backend · frontend · ml · admin (scan-on-push).</span><div class="res"><code>aws_ecr_repository</code></div></div></div>
+      <div class="layer"><div class="lx">L3</div><div class="lbody"><span class="lname">Identity</span><span class="ldesc">GitHub OIDC provider + deploy role; ECS execution role + per-service task roles.</span><div class="res"><code>aws_iam_openid_connect_provider</code><code>aws_iam_role</code></div></div></div>
+      <div class="layer"><div class="lx">L4</div><div class="lbody"><span class="lname">Secrets</span><span class="ldesc">Secrets Manager: DATABASE_URL · PYTHON_ML_INTERNAL_KEY. SSM: vendor keys.</span><div class="res"><code>aws_secretsmanager_secret</code><code>aws_ssm_parameter</code></div></div></div>
+      <div class="layer"><div class="lx">L5</div><div class="lbody"><span class="lname">Data</span><span class="ldesc">RDS in private subnets + RDS Proxy; S3 bucket for voicemail audio.</span><div class="res"><code>aws_db_proxy</code><code>aws_s3_bucket</code></div></div></div>
+      <div class="layer"><div class="lx">L6</div><div class="lbody"><span class="lname">Event backbone</span><span class="ldesc">EventBridge bus · SQS exec/delivery + DLQs · SNS · Scheduler group.</span><div class="res"><code>aws_cloudwatch_event_bus</code><code>aws_sqs_queue</code><code>aws_sns_topic</code><code>aws_scheduler_schedule_group</code></div></div></div>
+      <div class="layer"><div class="lx">L7</div><div class="lbody"><span class="lname">Compute</span><span class="ldesc">ECS cluster · task defs + services · Cloud Map clariva.local · ALB + target groups.</span><div class="res"><code>aws_ecs_cluster</code><code>aws_ecs_service</code><code>aws_service_discovery_*</code><code>aws_lb*</code></div></div></div>
+      <div class="layer"><div class="lx">L8</div><div class="lbody"><span class="lname">Event edge</span><span class="ldesc">Lambdas: webhook-normalizer · health-canary; EventBridge rules + Scheduler targets.</span><div class="res"><code>aws_lambda_function</code><code>aws_cloudwatch_event_rule</code><code>aws_scheduler_schedule</code></div></div></div>
+      <div class="layer"><div class="lx">L9</div><div class="lbody"><span class="lname">Observability</span><span class="ldesc">Log groups · alarms (task unhealthy · DLQ depth>0 · job failed · RDS conns) → SNS.</span><div class="res"><code>aws_cloudwatch_log_group</code><code>aws_cloudwatch_metric_alarm</code></div></div></div>
+      <div class="layer cicd"><div class="lx">L10</div><div class="lbody"><span class="lname">CI/CD</span><span class="ldesc">Per-app workflows → _ci / _build / _deploy reusable workflows (GitHub, not Terraform).</span><div class="res"><code>.github/workflows/&lt;app&gt;.yml</code></div></div></div>
+    </div>
+    <p class="note" style="border-color:var(--brand)">Images first: write <code>Docker/{backend,frontend,ml,admin}.Dockerfile</code>, build &amp; push <code>:latest</code> to each ECR repo — else L7 services have nothing to pull.</p>
+  </section>
+
+  <!-- ============ COMPARE ============ -->
+  <section class="reveal">
+    <div class="sec-head"><p class="eyebrow">05 — Why it's better</p><h2>Today vs. event-driven target</h2></div>
+    <div class="compare" style="margin-top:16px">
+      <div class="col-h today">Today</div><div class="col-h target">Event-driven target</div>
+      <div class="today cell">Cron polls the DB every 60s for due campaigns</div><div class="target cell">Scheduler fires a one-time event at launchTime → SQS</div>
+      <div class="today cell">Delivery is an in-process loop; a crash loses progress</div><div class="target cell">Each contact is an SQS message — retried, dead-lettered</div>
+      <div class="today cell">Slybroadcast / Telnyx webhooks unauthenticated, write DB directly</div><div class="target cell">Verified at a Lambda edge, emitted as events, then handled</div>
+      <div class="today cell">Weekly FEC/BLS/news scripts on a hand-set timer, fail silently</div><div class="target cell">Scheduled events with Completed/Failed → CloudWatch → SNS → Slack</div>
+      <div class="today cell">ML on Railway; secrets in a plain-text dashboard</div><div class="target cell">ECS private service (Cloud Map); secrets in the vault</div>
+      <div class="today cell">ECS / VPC / ALB exist (if at all) outside code</div><div class="target cell">Everything in Terraform with remote state</div>
+    </div>
+  </section>
+
+  <p class="foot">Companion to docs/deployment/README.md (the assignment book) &amp; ARCHITECTURE.md. Target contract — confirm every resource against the live console and the real handler code before treating it as built.</p>
+
+</div>
+
+</body>
+</html>

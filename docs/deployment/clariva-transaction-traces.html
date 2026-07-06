@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<title>Clariva AI · Transaction Traces</title>
+<style>
+  :root{
+    --bg:#fbfcfd;
+    --ink:#22313a;
+    --mut:#5c6b74;
+    --line:#e3eaee;
+    --teal:#0f9d76;
+    --teal-deep:#0b6b50;
+    --res:#9aa5ad;
+    --sans:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono:ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  *{box-sizing:border-box;}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    line-height:1.55;
+    margin:0;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1160px;margin:0 auto;padding:0 22px;}
+  .page-head{padding:44px 0 6px;}
+  .eyebrow{
+    font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--teal);margin:0 0 4px;
+  }
+  h1{
+    font-size:clamp(1.5rem, 3vw, 2.05rem);
+    letter-spacing:-.015em;line-height:1.15;
+    margin:4px 0 8px;text-wrap:balance;
+  }
+  .lede{color:var(--mut);margin:0 0 18px;max-width:62ch;}
+  .legend{
+    display:inline-flex;flex-wrap:wrap;gap:10px 24px;align-items:center;
+    font-size:12.5px;color:var(--mut);
+    padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:#fff;
+  }
+  .lg{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;}
+  .lg svg{flex:none;}
+  .toc{display:flex;flex-wrap:wrap;gap:8px;padding:20px 0 4px;}
+  a.chip{
+    display:inline-flex;align-items:center;gap:7px;
+    padding:5px 12px;border:1px solid var(--line);border-radius:999px;
+    background:#fff;font-size:12.5px;color:#33424c;text-decoration:none;
+  }
+  a.chip .n{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--teal);}
+  a.chip:hover{border-color:var(--teal);color:var(--teal-deep);}
+  a.chip:focus-visible, .scroller:focus-visible{
+    outline:2px solid var(--teal);outline-offset:2px;
+  }
+  @media (prefers-reduced-motion: no-preference){
+    html{scroll-behavior:smooth;}
+    a.chip{transition:border-color .15s ease, color .15s ease;}
+  }
+  main{padding-bottom:10px;}
+  section.txn{margin:30px 0 38px;scroll-margin-top:16px;}
+  .txn-eyebrow{
+    font-size:10.5px;font-weight:700;letter-spacing:.15em;text-transform:uppercase;
+    color:#8a97a0;margin:0 0 2px;font-family:var(--mono);
+  }
+  section.txn h2{
+    font-size:1.18rem;line-height:1.3;letter-spacing:-.01em;
+    margin:0 0 5px;text-wrap:balance;
+  }
+  section.txn h2 code{
+    font-family:var(--mono);font-size:.9em;
+    background:#eef6f3;border:1px solid #cfe6dd;color:var(--teal-deep);
+    padding:1px 8px;border-radius:7px;white-space:nowrap;
+  }
+  .purpose{color:var(--mut);margin:0 0 11px;font-size:.94rem;max-width:78ch;}
+  .facts{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 13px;}
+  .fact{
+    font-size:11.5px;padding:3px 10px;border-radius:999px;
+    background:#f1f5f7;border:1px solid #dfe6ea;color:#4a5a63;white-space:nowrap;
+  }
+  .fact.mono{
+    font-family:var(--mono);font-size:11px;
+    background:#f4f9f7;border-color:#d3e6de;color:var(--teal-deep);
+  }
+  .scroller{
+    overflow-x:auto;background:#fff;
+    border:1px solid var(--line);border-radius:14px;
+    box-shadow:0 1px 2px rgba(30,50,60,.05);
+    padding:6px 4px;
+  }
+  .scroller svg{display:block;margin:0 auto;}
+  svg.seq text{font-family:var(--sans);}
+  svg.seq text.mlbl{
+    font-size:12px;font-weight:500;
+    paint-order:stroke;stroke:#ffffff;stroke-width:3.5px;stroke-linejoin:round;
+  }
+  svg.seq text.num{font-size:10px;font-weight:700;}
+  svg.seq text.ptitle{font-size:13px;font-weight:700;}
+  svg.seq text.psub{font-family:var(--mono);font-size:10.5px;font-weight:600;}
+  svg.seq text.dvl{
+    font-size:10.5px;font-weight:700;letter-spacing:.12em;
+    paint-order:stroke;stroke:#f0f2fc;stroke-width:2px;
+  }
+  .page-foot{
+    color:var(--mut);font-size:12px;
+    border-top:1px solid var(--line);
+    padding:16px 0 46px;margin-top:8px;
+  }
+  .page-foot code{font-family:var(--mono);font-size:11px;color:#4a5a63;}
+  @media print{
+    .scroller{overflow:visible;border:none;box-shadow:none;padding:0;}
+    section.txn{break-inside:avoid;}
+    .toc{display:none;}
+  }
+</style>
+
+<header class="page-head wrap">
+  <p class="eyebrow">Clariva AI · Transaction Traces</p>
+  <h1>Eight transactions, traced from the first hop to the finished transaction</h1>
+  <p class="lede">Every request, traced start to finish — from browser click or cron tick, through the ALB and app tier, into PostgreSQL, Bedrock and the RVM vendors, and back.</p>
+  <div class="legend" role="list" aria-label="Diagram legend">
+    <span class="lg" role="listitem">
+      <svg width="48" height="12" viewBox="0 0 48 12" aria-hidden="true"><line x1="1" y1="6" x2="38" y2="6" stroke="#0f9d76" stroke-width="2"></line><polygon points="47,6 38,2 38,10" fill="#0f9d76"></polygon></svg>
+      request
+    </span>
+    <span class="lg" role="listitem">
+      <svg width="48" height="12" viewBox="0 0 48 12" aria-hidden="true"><line x1="1" y1="6" x2="38" y2="6" stroke="#9aa5ad" stroke-width="2" stroke-dasharray="5 4"></line><polygon points="47,6 38,2 38,10" fill="#9aa5ad"></polygon></svg>
+      response / return
+    </span>
+    <span class="lg" role="listitem">
+      <svg width="30" height="18" viewBox="0 0 30 18" aria-hidden="true"><path d="M3,3 H18 Q24,3 24,8 V9 Q24,14 18,14 H10" fill="none" stroke="#0f9d76" stroke-width="1.8"></path><polygon points="4,14 12,10.5 12,17.5" fill="#0f9d76"></polygon></svg>
+      self-call
+    </span>
+    <span class="lg" role="listitem">
+      <svg width="48" height="14" viewBox="0 0 48 14" aria-hidden="true"><line x1="0" y1="7" x2="12" y2="7" stroke="#96a0dd" stroke-width="1.5"></line><rect x="14" y="1" width="20" height="12" rx="4" fill="#f0f2fc" stroke="#96a0dd"></rect><line x1="36" y1="7" x2="48" y2="7" stroke="#96a0dd" stroke-width="1.5"></line></svg>
+      async phase divider
+    </span>
+  </div>
+</header>
+
+<nav class="toc wrap" id="toc" aria-label="Jump to a transaction"></nav>
+
+<main class="wrap" id="gallery"></main>
+
+<footer class="page-foot wrap">
+  Traced from the Clariva AI codebase · numbering on each arrow is the wire order · internal service calls carry <code>X-Internal-Key</code>; only the ALB is public.
+</footer>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- shared constants ---------- */
+  var SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+  var F_MSG  = '500 12px '   + SANS;
+  var F_HEAD = '700 13px '   + SANS;
+  var F_SUB  = '600 10.5px ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace';
+  var F_DIV  = '700 10.5px ' + SANS;
+
+  var REQ = '#0f9d76', RES = '#9aa5ad', RES_TXT = '#67757e',
+      INK = '#33424c', LIFE = '#c8d2d9',
+      DIV_LINE = '#aeb7e4', DIV_BG = '#f0f2fc', DIV_BR = '#96a0dd', DIV_TX = '#3a4796';
+
+  var CATS = {
+    client:{bg:'#fbf3e4', br:'#d9b878', tx:'#7c5a17'},
+    edge:  {bg:'#eceffb', br:'#96a0dd', tx:'#3a4796'},
+    app:   {bg:'#e6f6f0', br:'#59b795', tx:'#0b6b50'},
+    data:  {bg:'#edf1f5', br:'#93a7b6', tx:'#3c5568'},
+    ai:    {bg:'#f2edfb', br:'#ab8fdc', tx:'#5a3a99'}
+  };
+
+  var ctx = document.createElement('canvas').getContext('2d');
+  function meas(t, f){ ctx.font = f; return ctx.measureText(t).width; }
+
+  function wrapText(text, font, maxW){
+    var words = text.split(' '), lines = [], cur = '';
+    for (var i = 0; i < words.length; i++){
+      var t = cur ? cur + ' ' + words[i] : words[i];
+      if (!cur || meas(t, font) <= maxW){ cur = t; }
+      else { lines.push(cur); cur = words[i]; }
+    }
+    if (cur) lines.push(cur);
+    var mw = 0;
+    for (var j = 0; j < lines.length; j++) mw = Math.max(mw, meas(lines[j], font));
+    return { lines: lines, width: mw };
+  }
+
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function el(name, attrs, parent){
+    var e = document.createElementNS(SVGNS, name);
+    for (var k in attrs){
+      if (k === 'text') e.textContent = attrs[k];
+      else e.setAttribute(k, attrs[k]);
+    }
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function hel(name, cls, parent, text){
+    var e = document.createElement(name);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+
+  /* ---------- the sequence renderer ---------- */
+  function renderSeq(spec, ariaLabel){
+    var P = spec.participants, n = P.length;
+    var idx = {};
+    P.forEach(function(p, i){ idx[p.id] = i; });
+
+    var hasSub = P.some(function(p){ return !!p.sub; });
+    var topY = 14, headH = hasSub ? 54 : 44;
+
+    /* participant box widths */
+    var bw = P.map(function(p){
+      var w = meas(p.label, F_HEAD) + 32;
+      if (p.sub) w = Math.max(w, meas(p.sub, F_SUB) + 26);
+      return Math.max(w, 104);
+    });
+
+    /* precompute wrapped labels + numbering */
+    var num = 0;
+    var items = spec.messages.map(function(m){
+      if (m.d) return { type:'div', label: m.d };
+      num++;
+      if (m.k === 'self'){
+        return { type:'self', i: idx[m.f], n: num,
+                 wl: wrapText(m.l, F_MSG, 230) };
+      }
+      return { type:'msg', a: idx[m.f], b: idx[m.t], k: m.k, n: num,
+               wl: wrapText(m.l, F_MSG, 380) };
+    });
+
+    /* horizontal constraints */
+    var pairNeed = {}, selfNeed = [];
+    items.forEach(function(it){
+      if (it.type === 'msg'){
+        var a = Math.min(it.a, it.b), b = Math.max(it.a, it.b);
+        var key = a + '_' + b, need = it.wl.width + 78;
+        if (!pairNeed[key] || pairNeed[key].need < need) pairNeed[key] = { a:a, b:b, need:need };
+      } else if (it.type === 'self'){
+        var ext = 48 + it.wl.width + 18;
+        if (!selfNeed[it.i] || selfNeed[it.i] < ext) selfNeed[it.i] = ext;
+      }
+    });
+
+    var x = [ 18 + bw[0]/2 ];
+    for (var k = 1; k < n; k++){
+      var base = x[k-1] + (bw[k-1] + bw[k]) / 2 + 30;
+      for (var key in pairNeed){
+        var c = pairNeed[key];
+        if (c.b === k) base = Math.max(base, x[c.a] + c.need);
+      }
+      if (selfNeed[k-1]) base = Math.max(base, x[k-1] + selfNeed[k-1] + 8);
+      x.push(base);
+    }
+    var rightMost = x[n-1] + bw[n-1]/2;
+    if (selfNeed[n-1]) rightMost = Math.max(rightMost, x[n-1] + selfNeed[n-1]);
+    var W = Math.ceil(rightMost + 18);
+
+    /* vertical layout */
+    var cursor = topY + headH + 30;
+    items.forEach(function(it){
+      if (it.type === 'div'){
+        it.y = cursor + 16; cursor += 46;
+      } else if (it.type === 'self'){
+        it.y0 = cursor + 2;
+        var blockH = Math.max(26, it.wl.lines.length * 15 + 4);
+        cursor = it.y0 + blockH + 20;
+      } else {
+        var labelH = it.wl.lines.length * 15;
+        it.ay = cursor + labelH + 5;
+        cursor = it.ay + 26;
+      }
+    });
+    var lifeEnd = cursor + 4;
+    var H = Math.ceil(lifeEnd + 16);
+
+    /* draw */
+    var svg = el('svg', {
+      class:'seq', viewBox:'0 0 ' + W + ' ' + H,
+      width: W, height: H, role:'img', 'aria-label': ariaLabel
+    });
+
+    /* lifelines */
+    P.forEach(function(p, i){
+      el('line', { x1:x[i], y1:topY + headH, x2:x[i], y2:lifeEnd,
+                   stroke:LIFE, 'stroke-width':1.2, 'stroke-dasharray':'4 4' }, svg);
+    });
+
+    items.forEach(function(it){
+      if (it.type === 'div'){
+        var lbl = it.label.toUpperCase();
+        var tw = meas(lbl, F_DIV) + lbl.length * 1.1;
+        var boxW = tw + 28, boxX = W/2 - boxW/2, ly = it.y;
+        el('line', { x1:14, y1:ly, x2:boxX - 8, y2:ly, stroke:DIV_LINE, 'stroke-width':1.2 }, svg);
+        el('line', { x1:boxX + boxW + 8, y1:ly, x2:W - 14, y2:ly, stroke:DIV_LINE, 'stroke-width':1.2 }, svg);
+        el('rect', { x:boxX, y:ly - 12, width:boxW, height:24, rx:7,
+                     fill:DIV_BG, stroke:DIV_BR, 'stroke-width':1.2 }, svg);
+        el('text', { x:W/2, y:ly + 4, 'text-anchor':'middle', class:'dvl',
+                     fill:DIV_TX, text:lbl }, svg);
+        return;
+      }
+
+      if (it.type === 'self'){
+        var sx = x[it.i], y0 = it.y0;
+        el('path', {
+          d:'M ' + sx + ' ' + y0 + ' H ' + (sx+30) +
+            ' Q ' + (sx+38) + ' ' + y0 + ' ' + (sx+38) + ' ' + (y0+8) +
+            ' V ' + (y0+16) +
+            ' Q ' + (sx+38) + ' ' + (y0+24) + ' ' + (sx+30) + ' ' + (y0+24) +
+            ' H ' + (sx+10),
+          fill:'none', stroke:REQ, 'stroke-width':1.8
+        }, svg);
+        el('polygon', { points:(sx+2)+','+(y0+24)+' '+(sx+11)+','+(y0+20)+' '+(sx+11)+','+(y0+28),
+                        fill:REQ }, svg);
+        var L = it.wl.lines.length;
+        it.wl.lines.forEach(function(ln, j){
+          var ty = y0 + 12 + (j - (L-1)/2) * 15 + 4;
+          el('text', { x:sx + 48, y:ty, 'text-anchor':'start', class:'mlbl',
+                       fill:INK, text:ln }, svg);
+        });
+        el('circle', { cx:sx + 15, cy:y0, r:9, fill:'#fff', stroke:REQ, 'stroke-width':1.5 }, svg);
+        el('text', { x:sx + 15, y:y0 + 3.5, 'text-anchor':'middle', class:'num',
+                     fill:REQ, text:it.n }, svg);
+        return;
+      }
+
+      /* req / res arrow */
+      var x1 = x[it.a], x2 = x[it.b], ay = it.ay;
+      var dir = x2 > x1 ? 1 : -1;
+      var isReq = it.k === 'req';
+      var col = isReq ? REQ : RES;
+      var lineAttrs = { x1:x1, y1:ay, x2:x2 - dir*8, y2:ay, stroke:col, 'stroke-width':1.8 };
+      if (!isReq) lineAttrs['stroke-dasharray'] = '6 4';
+      el('line', lineAttrs, svg);
+      el('polygon', { points: x2+','+ay+' '+(x2 - dir*9)+','+(ay-4)+' '+(x2 - dir*9)+','+(ay+4),
+                      fill:col }, svg);
+      var mid = (x1 + x2) / 2, L2 = it.wl.lines.length;
+      it.wl.lines.forEach(function(ln, j){
+        var ty = ay - 8 - (L2 - 1 - j) * 15;
+        el('text', { x:mid, y:ty, 'text-anchor':'middle', class:'mlbl',
+                     fill:INK, text:ln }, svg);
+      });
+      el('circle', { cx:x1 + dir*17, cy:ay, r:9, fill:'#fff', stroke:col, 'stroke-width':1.5 }, svg);
+      el('text', { x:x1 + dir*17, y:ay + 3.5, 'text-anchor':'middle', class:'num',
+                   fill: isReq ? REQ : RES_TXT, text:it.n }, svg);
+    });
+
+    /* participant headers (drawn last, on top) */
+    P.forEach(function(p, i){
+      var c = CATS[p.cat] || CATS.data;
+      el('rect', { x:x[i] - bw[i]/2, y:topY, width:bw[i], height:headH, rx:9,
+                   fill:c.bg, stroke:c.br, 'stroke-width':1.5 }, svg);
+      if (p.sub){
+        el('text', { x:x[i], y:topY + 23, 'text-anchor':'middle', class:'ptitle',
+                     fill:c.tx, text:p.label }, svg);
+        el('text', { x:x[i], y:topY + 41, 'text-anchor':'middle', class:'psub',
+                     fill:c.tx, opacity:.75, text:p.sub }, svg);
+      } else {
+        el('text', { x:x[i], y:topY + headH/2 + 4.5, 'text-anchor':'middle', class:'ptitle',
+                     fill:c.tx, text:p.label }, svg);
+      }
+    });
+
+    return svg;
+  }
+
+  /* ---------- the 8 transactions ---------- */
+  var TXNS = [
+    {
+      id:'txn-1', num:'01', name:'Request lifecycle', tail:'generic page load', short:'Request lifecycle',
+      purpose:'The canonical outer path every page load takes — browser to ALB to app tier and back. Only the ALB is public.',
+      facts:[{t:'Canonical outer request path'},{t:'Only the ALB is public'}],
+      spec:{
+        participants:[
+          {id:'br', label:'Browser', cat:'client'},
+          {id:'alb', label:'ALB', cat:'edge'},
+          {id:'fe', label:'Frontend', sub:'Next.js :3000', cat:'app'},
+          {id:'be', label:'Backend', sub:'NestJS :3000', cat:'app'},
+          {id:'ml', label:'ML · RDS', cat:'data'}
+        ],
+        messages:[
+          {f:'br', t:'alb', k:'req', l:'HTTPS request'},
+          {f:'alb', t:'fe', k:'req', l:'route to :3000'},
+          {f:'fe', t:'be', k:'req', l:'API call'},
+          {f:'be', t:'ml', k:'req', l:'query / infer'},
+          {f:'ml', t:'be', k:'res', l:'result'},
+          {f:'be', t:'fe', k:'res', l:'JSON response'},
+          {f:'fe', t:'alb', k:'res', l:'rendered page'},
+          {f:'alb', t:'br', k:'res', l:'HTTPS response'}
+        ]
+      }
+    },
+    {
+      id:'txn-2', num:'02', code:'POST /ml/politics/overview', name:'main dashboard load', short:'/ml/politics/overview',
+      purpose:'Main dashboard load: auth, context build, intelligence aggregation across six intel tables, and AI insight generation via Bedrock.',
+      facts:[{t:'Called by: Backend only'},{t:'X-Internal-Key', m:true},{t:'Tables: 6 intel_* + 2 app', m:true},{t:'External: Bedrock'}],
+      spec:{
+        participants:[
+          {id:'br', label:'Browser', cat:'client'},
+          {id:'be', label:'Backend', sub:'NestJS', cat:'app'},
+          {id:'ml', label:'Python ML', sub:'FastAPI', cat:'app'},
+          {id:'pg', label:'PostgreSQL', cat:'data'},
+          {id:'bed', label:'Bedrock', sub:'Claude Haiku', cat:'ai'}
+        ],
+        messages:[
+          {f:'br', t:'be', k:'req', l:'POST /auth/login → sets httpOnly JWT cookie'},
+          {f:'br', t:'be', k:'req', l:'GET /auth/me → accountId, state, sectors'},
+          {f:'be', t:'pg', k:'req', l:'SELECT races WHERE account_id + COUNT sms_responses (builds context, hasInternalData)'},
+          {f:'be', t:'ml', k:'req', l:'POST /ml/politics/overview + X-Internal-Key'},
+          {f:'ml', k:'self', l:'validate X-Internal-Key (403 if bad)'},
+          {f:'ml', t:'pg', k:'req', l:'read intel_polling · intel_census_county · intel_bls_unemployment · intel_presidential_approval · intel_news_topics'},
+          {f:'ml', t:'pg', k:'req', l:'[if hasInternalData] sms_responses + campaigns — Race→Full upgrade'},
+          {f:'ml', t:'bed', k:'req', l:'Claude Haiku: 4 insight bullets (+ ensemble county prediction)'},
+          {f:'bed', t:'ml', k:'res', l:'insight bullets (or static fallback)'},
+          {f:'ml', t:'be', k:'res', l:'200 — full intelligence JSON'},
+          {f:'be', t:'br', k:'res', l:'render Overview (KPIs, county map, topics, AI bullets)'}
+        ]
+      }
+    },
+    {
+      id:'txn-3', num:'03', code:'POST /ml/politics/voter-pulse', name:'sentiment & survey trends', short:'/ml/politics/voter-pulse',
+      purpose:'Sentiment and survey trends aggregated from SMS responses — A/B/C/D options only, no PII leaves the datastore.',
+      facts:[{t:'X-Internal-Key', m:true},{t:'Tables: sms_responses · campaigns', m:true},{t:'Steps 4–5 inferred from schema'}],
+      spec:{
+        participants:[
+          {id:'br', label:'Browser', cat:'client'},
+          {id:'be', label:'Backend', cat:'app'},
+          {id:'ml', label:'Python ML', cat:'app'},
+          {id:'pg', label:'PostgreSQL', cat:'data'}
+        ],
+        messages:[
+          {f:'br', t:'be', k:'req', l:'login → /auth/me → build context (endpoint=voter-pulse)'},
+          {f:'be', t:'ml', k:'req', l:'POST /ml/politics/voter-pulse + X-Internal-Key'},
+          {f:'ml', k:'self', l:'validate X-Internal-Key'},
+          {f:'ml', t:'pg', k:'req', l:'campaigns WHERE campaignType IN (survey, sentiment)'},
+          {f:'ml', t:'pg', k:'req', l:'sms_responses aggregated by response + date (A/B/C/D only — no PII)'},
+          {f:'ml', t:'be', k:'res', l:'200 JSON'},
+          {f:'be', t:'br', k:'res', l:'render Voter Pulse tab'}
+        ]
+      }
+    },
+    {
+      id:'txn-4', num:'04', code:'POST /ml/politics/campaigns', name:'history & wallet', short:'/ml/politics/campaigns',
+      purpose:'Campaign history, reply rates, per-campaign costs and the account wallet balance for the Campaigns tab.',
+      facts:[{t:'X-Internal-Key', m:true},{t:'Tables: campaigns · campaign_contacts · accounts', m:true}],
+      spec:{
+        participants:[
+          {id:'br', label:'Browser', cat:'client'},
+          {id:'be', label:'Backend', cat:'app'},
+          {id:'ml', label:'Python ML', cat:'app'},
+          {id:'pg', label:'PostgreSQL', cat:'data'}
+        ],
+        messages:[
+          {f:'br', t:'be', k:'req', l:'login → /auth/me → build context (endpoint=campaigns)'},
+          {f:'be', t:'ml', k:'req', l:'POST /ml/politics/campaigns + X-Internal-Key'},
+          {f:'ml', k:'self', l:'validate X-Internal-Key'},
+          {f:'ml', t:'pg', k:'req', l:'campaigns + campaign_contacts (rvmStatus) + accounts (creditBalance/wallet)'},
+          {f:'ml', t:'be', k:'res', l:'200 — campaign history + reply rates + costs'},
+          {f:'be', t:'br', k:'res', l:'render Campaigns tab'}
+        ]
+      }
+    },
+    {
+      id:'txn-5', num:'05', code:'GET /candidates', name:'onboarding dropdown', short:'/candidates',
+      purpose:'Populates the onboarding candidate dropdown before an account even exists — query-params only, no shared context payload.',
+      facts:[{t:'Runs pre-account'},{t:'No shared context payload'},{t:'Query-params only'},{t:'X-Internal-Key', m:true}],
+      spec:{
+        participants:[
+          {id:'br', label:'Browser', cat:'client'},
+          {id:'be', label:'Backend', cat:'app'},
+          {id:'ml', label:'Python ML', cat:'app'},
+          {id:'pg', label:'PostgreSQL', cat:'data'}
+        ],
+        messages:[
+          {f:'br', t:'be', k:'req', l:'onboarding form: state selected'},
+          {f:'be', t:'ml', k:'req', l:'GET /candidates?state=&year=&office= + X-Internal-Key'},
+          {f:'ml', k:'self', l:'validate X-Internal-Key'},
+          {f:'ml', t:'pg', k:'req', l:'intel_fec_candidates WHERE state, election_year, office'},
+          {f:'ml', t:'pg', k:'req', l:'intel_polling (join on candidate name) — enrich'},
+          {f:'ml', t:'be', k:'res', l:'200 — candidate list + polling snapshot'},
+          {f:'be', t:'br', k:'res', l:'populate dropdown (sets candidateName for later calls)'}
+        ]
+      }
+    },
+    {
+      id:'txn-6', num:'06', code:'GET /health', name:'infrastructure only', short:'/health',
+      purpose:'Liveness probe for ECS and the canary Lambda — deliberately unauthenticated, never called by the frontend.',
+      facts:[{t:'ECS health check · every 30s'},{t:'Canary Lambda · every 5 min'},{t:'Never called by the frontend'},{t:'No auth — deliberate'}],
+      spec:{
+        participants:[
+          {id:'ecs', label:'ECS / Canary', cat:'edge'},
+          {id:'ml', label:'Python ML', sub:'FastAPI', cat:'app'}
+        ],
+        messages:[
+          {f:'ecs', t:'ml', k:'req', l:'GET /health (no auth — deliberately)'},
+          {f:'ml', k:'self', l:'check: model loaded? · DB reachable (ping)? · now()'},
+          {f:'ml', t:'ecs', k:'res', l:'200 healthy — else ECS restarts task / canary → CloudWatch alarm'}
+        ]
+      }
+    },
+    {
+      id:'txn-7', num:'07', name:'Voter Map', tail:'county coverage heatmap', short:'Voter Map',
+      purpose:'County coverage heatmap: RVM deliveries measured against CVAP, replies classified, then mapped to heatmap tiers and KPI cards.',
+      facts:[{t:'GET /POLITICS/intelligence/voter-map', m:true},{t:'X-Internal-Key (proxied)', m:true},{t:'5 tables joined'}],
+      spec:{
+        participants:[
+          {id:'br', label:'Browser', cat:'client'},
+          {id:'fe', label:'Frontend', cat:'app'},
+          {id:'be', label:'Backend', cat:'app'},
+          {id:'ml', label:'Python ML', cat:'app'},
+          {id:'pg', label:'PostgreSQL', cat:'data'}
+        ],
+        messages:[
+          {f:'br', t:'fe', k:'req', l:'open /politics/voter-map'},
+          {f:'fe', t:'be', k:'req', l:'GET /POLITICS/intelligence/voter-map?raceId&state&range'},
+          {f:'be', t:'ml', k:'req', l:'proxy + X-Internal-Key'},
+          {f:'ml', t:'pg', k:'req', l:'intel_census_county (CVAP) + intel_historical_elections + account_contacts⋈zip_county_lookup + campaign_contacts (RVM_DELIVERED) + sms_responses'},
+          {f:'ml', k:'self', l:'coverage_pct = rvm_delivered ÷ CVAP × 100; classify replies (positive)'},
+          {f:'ml', t:'be', k:'res', l:'200 — regions[] + kpis'},
+          {f:'be', t:'fe', k:'res', l:'JSON'},
+          {f:'fe', k:'self', l:'mapVoterMapResponse → heatmap tiers + coverage table + KPI cards'}
+        ]
+      }
+    },
+    {
+      id:'txn-8', num:'08', name:'Campaign → Ringless Voicemail', tail:'three phases', short:'Campaign → RVM',
+      purpose:'Ringless voicemail campaign in three phases: synchronous create, cron-driven execute, webhook-driven confirm. The customer phone never rings.',
+      facts:[{t:'JwtAuthGuard + SectorGuard', m:true},{t:'Cron: every 1 min'},{t:'POST /slybroadcast/webhook', m:true},{t:'External: Cartesia · S3 · Slybroadcast'}],
+      spec:{
+        participants:[
+          {id:'mgr', label:'Manager', sub:'Browser', cat:'client'},
+          {id:'be', label:'Backend', sub:'NestJS', cat:'app'},
+          {id:'pg', label:'PostgreSQL', cat:'data'},
+          {id:'cart', label:'Cartesia + S3', cat:'client'},
+          {id:'sly', label:'Slybroadcast', cat:'client'},
+          {id:'ph', label:'Customer phone', cat:'client'}
+        ],
+        messages:[
+          {d:'A · create (synchronous)'},
+          {f:'mgr', t:'be', k:'req', l:'POST /:sector/campaigns (CSV + consent) — JwtAuthGuard + SectorGuard'},
+          {f:'be', t:'pg', k:'req', l:'cross-check contacts vs DNC list'},
+          {f:'be', t:'pg', k:'req', l:'INSERT campaigns (status=SCHEDULED · consent source · IP · user-agent · legal version)'},
+          {f:'be', t:'pg', k:'req', l:'INSERT campaign_contacts (rvmStatus=PENDING, one per surviving contact)'},
+          {f:'be', t:'mgr', k:'res', l:'201 Created — Scheduled for [time]'},
+          {d:'B · execute (async · cron every 1 min)'},
+          {f:'be', t:'cart', k:'req', l:'T−30min: pre-generate preview sample → S3'},
+          {f:'be', t:'pg', k:'req', l:'T−0: SELECT SCHEDULED where launch≤now → set EXECUTING'},
+          {f:'be', t:'cart', k:'req', l:'personalize per contact → generate audio → S3 pre-signed URL'},
+          {f:'be', t:'sly', k:'req', l:'dispatch RVM (phone + audio URL + caller ID)'},
+          {f:'be', t:'pg', k:'req', l:'rvmStatus=RVM_SENT · debit accounts.creditBalance'},
+          {f:'sly', t:'ph', k:'req', l:'deposit voicemail directly — phone never rings'},
+          {d:'C · confirm (async webhook)'},
+          {f:'sly', t:'be', k:'req', l:'POST /slybroadcast/webhook — delivered / VM_full / failed'},
+          {f:'be', t:'pg', k:'req', l:'rvmStatus=DELIVERED | VM_FULL | FAILED'},
+          {f:'mgr', t:'be', k:'req', l:'GET /:sector/campaigns/:id — see results breakdown'}
+        ]
+      }
+    }
+  ];
+
+  /* ---------- build TOC + sections ---------- */
+  var toc = document.getElementById('toc');
+  var gallery = document.getElementById('gallery');
+
+  TXNS.forEach(function(t){
+    var a = hel('a', 'chip', toc);
+    a.href = '#' + t.id;
+    hel('span', 'n', a, t.num);
+    a.appendChild(document.createTextNode(t.short));
+  });
+
+  TXNS.forEach(function(t){
+    var sec = hel('section', 'txn', gallery);
+    sec.id = t.id;
+    hel('p', 'txn-eyebrow', sec, 'TXN ' + t.num);
+    var h2 = hel('h2', null, sec);
+    if (t.code){
+      hel('code', null, h2, t.code);
+      h2.appendChild(document.createTextNode(' — ' + t.name));
+    } else {
+      h2.appendChild(document.createTextNode(t.name));
+      if (t.tail) h2.appendChild(document.createTextNode(' — ' + t.tail));
+    }
+    hel('p', 'purpose', sec, t.purpose);
+    if (t.facts && t.facts.length){
+      var facts = hel('div', 'facts', sec);
+      t.facts.forEach(function(f){
+        hel('span', 'fact' + (f.m ? ' mono' : ''), facts, f.t);
+      });
+    }
+    var scroller = hel('div', 'scroller', sec);
+    scroller.setAttribute('tabindex', '0');
+    scroller.setAttribute('role', 'group');
+    scroller.setAttribute('aria-label', 'Scrollable diagram: TXN ' + t.num);
+    var aria = 'Sequence diagram ' + t.num + ': ' + (t.code || t.name);
+    scroller.appendChild(renderSeq(t.spec, aria));
+  });
+})();
+</script>
+
+</body>
+</html>
