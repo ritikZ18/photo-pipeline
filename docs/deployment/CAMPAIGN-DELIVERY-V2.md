@@ -35,42 +35,63 @@ master to keep in S3; transcode only if Slybroadcast requires a smaller codec.
 ## 1. The v2 pipeline, phase by phase
 
 ```mermaid
-flowchart TB
-  subgraph P0["Phase 0 · Deploy"]
-    push[git push → Actions → ECR → ECS<br/>frontend · backend · admin · ml · workers]
+flowchart TD
+
+  subgraph P0["Phase 0 - Deploy"]
+    PUSH["Git push to GitHub Actions<br/>ECR to ECS<br/>Frontend, Backend, Admin, ML, Workers"]
   end
 
-  subgraph P1["Phase 1 · Create + Lock (T−30)"]
-    UI[User → Frontend → Backend<br/>create campaign SCHEDULED]
-    LOCK[EventBridge Scheduler T−30<br/>→ campaign LOCKED · no more edits]
-    GENQ[[SQS tts-generation<br/>1 msg / contact]]
-    TTSW[ECS tts-worker · autoscaled<br/>Cartesia generateSpeech]
-    S3[(S3 · per-contact WAV<br/>…/voices/wav/…/{contact}.wav)]
+  subgraph P1["Phase 1 - Create and Lock (T-30)"]
+    UI["User to Frontend to Backend<br/>Create campaign: SCHEDULED"]
+    LOCK["EventBridge Scheduler at T-30<br/>Campaign becomes LOCKED"]
+    GENQ[["SQS: tts-generation<br/>One message per contact"]]
+    TTSW["ECS TTS worker<br/>Autoscaled<br/>Cartesia generateSpeech"]
+    S3[("S3 per-contact WAV<br/>voices/wav/account/campaign/contact.wav")]
   end
 
-  subgraph P2["Phase 2 · Execute (T−0)"]
-    LAUNCH[EventBridge Scheduler T−0<br/>CampaignDue]
-    EXECQ[[SQS campaign-exec]]
-    DBEV[RDS · campaign RUNNING<br/>the 'DB event' / run record]
-    DELQ[[SQS contact-delivery<br/>batches of 10–20]]
-    DELW[ECS delivery-worker · autoscaled]
-    SLY[Slybroadcast]
-    PHONE[End-user voicemail<br/>no ring]
+  subgraph P2["Phase 2 - Execute (T-0)"]
+    LAUNCH["EventBridge Scheduler at T-0<br/>CampaignDue event"]
+    EXECQ[["SQS: campaign-exec"]]
+    DBEV[("RDS<br/>Campaign RUNNING<br/>Campaign run record")]
+    DELQ[["SQS: contact-delivery<br/>Batches of 10 to 20"]]
+    DELW["ECS delivery worker<br/>Autoscaled"]
+    SLY["Slybroadcast"]
+    PHONE["End-user voicemail<br/>No ring"]
   end
 
-  subgraph P3["Phase 3 · Metrics loop"]
-    WH[Slybroadcast webhook → ALB<br/>→ Lambda normalizer]
-    EB[EventBridge RVMDelivered/Failed]
-    RDS2[(RDS · final status)]
-    CW[CloudWatch metrics<br/>Success / Miss per campaign]
-    FE[Frontend results dashboard]
+  subgraph P3["Phase 3 - Metrics Loop"]
+    WH["Slybroadcast webhook to ALB<br/>Lambda normalizer"]
+    EB["EventBridge<br/>RVMDelivered or RVMFailed"]
+    RDS2[("RDS<br/>Final delivery status")]
+    CW["CloudWatch metrics<br/>Success and Miss per campaign"]
+    FE["Frontend results dashboard"]
   end
 
-  push --> UI --> LOCK --> GENQ --> TTSW --> S3
-  LOCK --> LAUNCH --> EXECQ --> DBEV --> DELQ --> DELW
-  S3 --> DELW --> SLY --> PHONE
-  SLY --> WH --> EB --> RDS2 --> CW --> FE
-  DELQ -. failures .-> DLQ[[DLQ → SNS alert]]
+  DLQ[["Dead-letter queue<br/>SNS alert"]]
+
+  PUSH --> UI
+  UI --> LOCK
+  LOCK --> GENQ
+  GENQ --> TTSW
+  TTSW --> S3
+
+  LOCK --> LAUNCH
+  LAUNCH --> EXECQ
+  EXECQ --> DBEV
+  DBEV --> DELQ
+  DELQ --> DELW
+
+  S3 --> DELW
+  DELW --> SLY
+  SLY --> PHONE
+
+  SLY --> WH
+  WH --> EB
+  EB --> RDS2
+  RDS2 --> CW
+  CW --> FE
+
+  DELQ -. Failure .-> DLQ
 ```
 
 ### Phase 0 — Deploy
